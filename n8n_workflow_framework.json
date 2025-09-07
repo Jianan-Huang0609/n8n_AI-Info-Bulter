@@ -1,0 +1,316 @@
+{
+  "name": "AI Daily Intelligence Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "value": "0 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "trigger_daily",
+      "name": "Daily Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineAll"
+      },
+      "id": "merge_sources",
+      "name": "Merge All Sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2,
+      "position": [800, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// YouTube API 数据抓取脚本\nconst YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY;\nconst channels = [\n  'UCbfYPyITQ-7l4upoX8nvctg', // Two Minute Papers\n  'UCWN3xxWNVvg6gF3XzVnJjjA', // Lex Fridman\n  'UCtYLUTtgS3k1Fg4_5_F98jw'  // Yannic Kilcher\n];\n\nconst results = [];\nconst yesterday = new Date();\nyesterday.setDate(yesterday.getDate() - 1);\n\nfor (const channelId of channels) {\n  const response = await fetch(\n    `https://www.googleapis.com/youtube/v3/search?key=${YOUTUBE_API_KEY}&channelId=${channelId}&part=snippet&order=date&maxResults=20&publishedAfter=${yesterday.toISOString()}`\n  );\n  \n  const data = await response.json();\n  \n  if (data.items) {\n    data.items.forEach(item => {\n      results.push({\n        source: 'youtube',\n        title: item.snippet.title,\n        description: item.snippet.description,\n        url: `https://www.youtube.com/watch?v=${item.id.videoId}`,\n        publishedAt: item.snippet.publishedAt,\n        channelTitle: item.snippet.channelTitle,\n        thumbnail: item.snippet.thumbnails.medium.url,\n        category: 'video',\n        raw_data: item\n      });\n    });\n  }\n}\n\nreturn results.map(item => ({ json: item }));"
+      },
+      "id": "youtube_crawler",
+      "name": "YouTube Crawler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// X (Twitter) API 数据抓取脚本\nconst BEARER_TOKEN = process.env.TWITTER_BEARER_TOKEN;\n\nconst searchQueries = [\n  'OpenAI OR GPT OR \"large language model\" OR LLM -is:retweet lang:en',\n  'Anthropic OR Claude OR \"AI safety\" -is:retweet lang:en',\n  '\"machine learning\" OR \"artificial intelligence\" OR \"deep learning\" -is:retweet lang:en'\n];\n\nconst results = [];\nconst yesterday = new Date();\nyesterday.setDate(yesterday.getDate() - 1);\n\nfor (const query of searchQueries) {\n  const response = await fetch(\n    `https://api.twitter.com/2/tweets/search/recent?query=${encodeURIComponent(query)}&max_results=50&start_time=${yesterday.toISOString()}&tweet.fields=created_at,author_id,public_metrics,context_annotations&expansions=author_id&user.fields=username,name,verified`,\n    {\n      headers: {\n        'Authorization': `Bearer ${BEARER_TOKEN}`,\n        'Content-Type': 'application/json'\n      }\n    }\n  );\n  \n  const data = await response.json();\n  \n  if (data.data) {\n    data.data.forEach(tweet => {\n      const author = data.includes?.users?.find(user => user.id === tweet.author_id);\n      results.push({\n        source: 'twitter',\n        title: tweet.text.substring(0, 100) + '...',\n        description: tweet.text,\n        url: `https://twitter.com/${author?.username}/status/${tweet.id}`,\n        publishedAt: tweet.created_at,\n        author: author?.name || 'Unknown',\n        username: author?.username,\n        verified: author?.verified || false,\n        metrics: tweet.public_metrics,\n        category: 'social',\n        raw_data: tweet\n      });\n    });\n  }\n}\n\nreturn results.map(item => ({ json: item }));"
+      },
+      "id": "twitter_crawler",
+      "name": "Twitter Crawler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ArXiv 论文抓取脚本\nconst searchTerms = ['artificial intelligence', 'machine learning', 'deep learning', 'neural networks', 'LLM'];\nconst results = [];\n\nfor (const term of searchTerms) {\n  const response = await fetch(\n    `http://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(term)}&start=0&max_results=20&sortBy=submittedDate&sortOrder=descending`\n  );\n  \n  const xmlText = await response.text();\n  \n  // 简化的XML解析（实际应用中建议使用专业的XML解析库）\n  const entries = xmlText.match(/<entry[\\s\\S]*?<\\/entry>/g) || [];\n  \n  entries.forEach(entry => {\n    const title = entry.match(/<title>([\\s\\S]*?)<\\/title>/)?.[1]?.trim();\n    const summary = entry.match(/<summary>([\\s\\S]*?)<\\/summary>/)?.[1]?.trim();\n    const published = entry.match(/<published>([\\s\\S]*?)<\\/published>/)?.[1]?.trim();\n    const link = entry.match(/<id>([\\s\\S]*?)<\\/id>/)?.[1]?.trim();\n    const authors = entry.match(/<name>([\\s\\S]*?)<\\/name>/g)?.map(author => \n      author.replace(/<\\/?name>/g, '').trim()\n    ) || [];\n    \n    if (title && summary && published) {\n      const publishedDate = new Date(published);\n      const yesterday = new Date();\n      yesterday.setDate(yesterday.getDate() - 7); // 抓取最近一周的论文\n      \n      if (publishedDate > yesterday) {\n        results.push({\n          source: 'arxiv',\n          title: title,\n          description: summary.substring(0, 500) + '...',\n          url: link,\n          publishedAt: published,\n          authors: authors.join(', '),\n          category: 'paper',\n          searchTerm: term,\n          raw_data: { title, summary, published, link, authors }\n        });\n      }\n    }\n  });\n}\n\n// 去重\nconst uniqueResults = results.filter((item, index, self) => \n  index === self.findIndex(t => t.title === item.title)\n);\n\nreturn uniqueResults.map(item => ({ json: item }));"
+      },
+      "id": "arxiv_crawler",
+      "name": "ArXiv Crawler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 内容去重和预处理脚本\nconst items = $input.all();\nconst processedItems = [];\nconst seenTitles = new Set();\n\n// 计算文本相似度的简单函数\nfunction calculateSimilarity(text1, text2) {\n  const words1 = text1.toLowerCase().split(/\\W+/);\n  const words2 = text2.toLowerCase().split(/\\W+/);\n  \n  const set1 = new Set(words1);\n  const set2 = new Set(words2);\n  \n  const intersection = new Set([...set1].filter(x => set2.has(x)));\n  const union = new Set([...set1, ...set2]);\n  \n  return intersection.size / union.size;\n}\n\n// AI相关关键词权重\nconst aiKeywords = {\n  'GPT': 3, 'ChatGPT': 3, 'OpenAI': 3,\n  'LLM': 2, 'large language model': 2,\n  'machine learning': 2, 'deep learning': 2,\n  'artificial intelligence': 2, 'AI': 2,\n  'neural network': 2, 'transformer': 2,\n  'Claude': 2, 'Anthropic': 2,\n  'Google': 1, 'Microsoft': 1, 'Meta': 1,\n  'startup': 1, 'funding': 1, 'investment': 1\n};\n\n// 计算内容重要性分数\nfunction calculateImportanceScore(item) {\n  let score = 0;\n  const text = (item.title + ' ' + item.description).toLowerCase();\n  \n  Object.entries(aiKeywords).forEach(([keyword, weight]) => {\n    if (text.includes(keyword.toLowerCase())) {\n      score += weight;\n    }\n  });\n  \n  // 基于来源的权重\n  const sourceWeights = {\n    'arxiv': 2,\n    'youtube': 1.5,\n    'twitter': 1,\n    'news': 1.5\n  };\n  \n  score *= (sourceWeights[item.source] || 1);\n  \n  // 基于发布时间的权重（越新权重越高）\n  const publishedAt = new Date(item.publishedAt);\n  const now = new Date();\n  const hoursOld = (now - publishedAt) / (1000 * 60 * 60);\n  const timeWeight = Math.max(0.5, 2 - hoursOld / 12);\n  \n  score *= timeWeight;\n  \n  return Math.round(score * 100) / 100;\n}\n\nfor (const item of items) {\n  const itemData = item.json;\n  let isDuplicate = false;\n  \n  // 检查重复\n  for (const seenTitle of seenTitles) {\n    if (calculateSimilarity(itemData.title, seenTitle) > 0.8) {\n      isDuplicate = true;\n      break;\n    }\n  }\n  \n  if (!isDuplicate) {\n    seenTitles.add(itemData.title);\n    \n    // 添加重要性分数\n    itemData.importanceScore = calculateImportanceScore(itemData);\n    \n    // 提取关键词\n    const text = itemData.title + ' ' + itemData.description;\n    itemData.keywords = Object.keys(aiKeywords).filter(keyword => \n      text.toLowerCase().includes(keyword.toLowerCase())\n    );\n    \n    // 简单分类\n    if (itemData.source === 'arxiv') {\n      itemData.contentType = 'research';\n    } else if (itemData.source === 'youtube') {\n      itemData.contentType = 'educational';\n    } else if (itemData.source === 'twitter') {\n      itemData.contentType = 'news';\n    } else {\n      itemData.contentType = 'general';\n    }\n    \n    processedItems.push(itemData);\n  }\n}\n\n// 按重要性分数排序\nprocessedItems.sort((a, b) => b.importanceScore - a.importanceScore);\n\nreturn processedItems.map(item => ({ json: item }));"
+      },
+      "id": "content_processor",
+      "name": "Content Processor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 2000
+        },
+        "prompt": "=基于以下AI相关内容，生成一份专业的AI日报。内容包括：\n1. 今日AI热点总结（3-5个要点）\n2. 重要技术进展\n3. 商业应用洞察\n4. 值得关注的研究论文\n5. 个人学习建议\n\n请用中文撰写，保持专业性和可读性。\n\n数据内容：\n{{ JSON.stringify($json, null, 2) }}"
+      },
+      "id": "ai_report_generator",
+      "name": "AI Report Generator", 
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [1200, 200]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 1500
+        },
+        "prompt": "=基于用户的个人发展目标（商业发展和AI技术发展），为以下内容生成3-5个具体的Todo任务：\n\n个人发展目标：\n- 商业：探索AI在各行业的商业应用，识别投资和创业机会\n- AI发展：保持对最新AI技术的了解，提升AI工具使用能力\n\n今日内容摘要：\n{{ $node[\"Content Processor\"].json }}\n\n请生成具体、可执行的任务清单，包括：\n- 任务描述\n- 预估耗时\n- 优先级（高/中/低）\n- 所需资源\n\n用中文回复，格式清晰。"
+      },
+      "id": "todo_generator",
+      "name": "Todo Generator",
+      "type": "n8n-nodes-base.openAi", 
+      "typeVersion": 1,
+      "position": [1200, 400]
+    },
+    {
+      "parameters": {
+        "authentication": "generic",
+        "genericAuthType": "httpBasicAuth",
+        "httpBasicAuth": "smtp_credentials",
+        "fromEmail": "ai-daily@yourdomain.com",
+        "toEmail": "your-email@example.com",
+        "subject": "=AI Daily Brief - {{ new Date().toLocaleDateString('zh-CN') }}",
+        "emailFormat": "html",
+        "html": "=<!DOCTYPE html>\n<html>\n<head>\n    <meta charset=\"utf-8\">\n    <style>\n        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 800px; margin: 0 auto; padding: 20px; }\n        .header { background: #1a365d; color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; }\n        .section { margin-bottom: 30px; }\n        .section h2 { color: #2d3748; border-bottom: 2px solid #4299e1; padding-bottom: 5px; }\n        .content-item { background: #f7fafc; padding: 15px; margin: 10px 0; border-radius: 5px; border-left: 4px solid #4299e1; }\n        .todo-item { background: #f0fff4; padding: 10px; margin: 8px 0; border-radius: 5px; border-left: 4px solid #38a169; }\n        .priority-high { border-left-color: #e53e3e; }\n        .priority-medium { border-left-color: #d69e2e; }\n        .priority-low { border-left-color: #38a169; }\n        .footer { text-align: center; color: #666; font-size: 12px; margin-top: 40px; padding-top: 20px; border-top: 1px solid #e2e8f0; }\n    </style>\n</head>\n<body>\n    <div class=\"header\">\n        <h1>🤖 AI Daily Brief</h1>\n        <p>{{ new Date().toLocaleDateString('zh-CN') }} | 为您的AI发展之路保驾护航</p>\n    </div>\n    \n    <div class=\"section\">\n        <h2>📊 今日AI概览</h2>\n        <div class=\"content-item\">\n            {{ $node[\"AI Report Generator\"].json.response }}\n        </div>\n    </div>\n    \n    <div class=\"section\">\n        <h2>✅ 今日行动清单</h2>\n        <div class=\"content-item\">\n            {{ $node[\"Todo Generator\"].json.response }}\n        </div>\n    </div>\n    \n    <div class=\"section\">\n        <h2>🔥 热门内容</h2>\n        {{ $node[\"Content Processor\"].json.slice(0, 5).map(item => `\n            <div class=\"content-item\">\n                <h4>${item.title}</h4>\n                <p><strong>来源:</strong> ${item.source.toUpperCase()} | <strong>重要性:</strong> ${item.importanceScore}/10</p>\n                <p>${item.description.substring(0, 200)}...</p>\n                <p><a href=\"${item.url}\" target=\"_blank\">查看详情</a></p>\n            </div>\n        `).join('') }}\n    </div>\n    \n    <div class=\"footer\">\n        <p>此邮件由AI智能工作流自动生成 | 如需调整推送偏好，请回复此邮件</p>\n        <p>💡 完成任务后，请回复邮件告知完成情况，系统将自动学习您的偏好</p>\n    </div>\n</body>\n</html>"
+      },
+      "id": "send_daily_email",
+      "name": "Send Daily Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1400, 300]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": "daily_reports",
+        "columns": "date, content_count, top_keywords, report_data, todo_data",
+        "additionalFields": {},
+        "values": "={{ new Date().toISOString().split('T')[0] }}, {{ $node['Content Processor'].json.length }}, {{ JSON.stringify($node['Content Processor'].json.slice(0,10).flatMap(item => item.keywords)) }}, {{ JSON.stringify($node['AI Report Generator'].json) }}, {{ JSON.stringify($node['Todo Generator'].json) }}"
+      },
+      "id": "save_to_database",
+      "name": "Save to Database",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1600, 300]
+    },
+    {
+      "parameters": {
+        "path": "/webhook/feedback",
+        "httpMethod": "POST",
+        "responseMode": "responseNode"
+      },
+      "id": "feedback_webhook",
+      "name": "Feedback Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 600]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 处理用户反馈的脚本\nconst feedbackData = $json.body;\n\n// 解析邮件回复或Web反馈\nconst processedFeedback = {\n  date: new Date().toISOString(),\n  userId: feedbackData.userId || 'default',\n  completedTasks: feedbackData.completedTasks || [],\n  ratings: feedbackData.ratings || {},\n  preferences: feedbackData.preferences || {},\n  comments: feedbackData.comments || ''\n};\n\n// 更新用户偏好权重\nif (feedbackData.completedTasks) {\n  feedbackData.completedTasks.forEach(task => {\n    // 增加相关关键词权重\n    if (task.keywords) {\n      task.keywords.forEach(keyword => {\n        // 这里可以更新关键词权重数据库\n        console.log(`Increasing weight for keyword: ${keyword}`);\n      });\n    }\n  });\n}\n\n// 学习用户偏好\nif (feedbackData.ratings) {\n  Object.entries(feedbackData.ratings).forEach(([contentId, rating]) => {\n    if (rating >= 4) {\n      // 高评分内容，增加相似内容权重\n      console.log(`User likes content ${contentId}, rating: ${rating}`);\n    } else if (rating <= 2) {\n      // 低评分内容，降低相似内容权重\n      console.log(`User dislikes content ${contentId}, rating: ${rating}`);\n    }\n  });\n}\n\nreturn [{ json: processedFeedback }];"
+      },
+      "id": "process_feedback",
+      "name": "Process Feedback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 600]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": "user_feedback",
+        "columns": "date, user_id, completed_tasks, ratings, preferences, comments",
+        "values": "={{ $json.date }}, {{ $json.userId }}, {{ JSON.stringify($json.completedTasks) }}, {{ JSON.stringify($json.ratings) }}, {{ JSON.stringify($json.preferences) }}, {{ $json.comments }}"
+      },
+      "id": "save_feedback",
+      "name": "Save Feedback",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [600, 600]
+    }
+  ],
+  "connections": {
+    "Daily Trigger": {
+      "main": [
+        [
+          {
+            "node": "YouTube Crawler",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Twitter Crawler", 
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "ArXiv Crawler",
+            "type": "main", 
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Crawler": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twitter Crawler": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "ArXiv Crawler": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge All Sources": {
+      "main": [
+        [
+          {
+            "node": "Content Processor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Content Processor": {
+      "main": [
+        [
+          {
+            "node": "AI Report Generator",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Todo Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Report Generator": {
+      "main": [
+        [
+          {
+            "node": "Send Daily Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Todo Generator": {
+      "main": [
+        [
+          {
+            "node": "Send Daily Email",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Send Daily Email": {
+      "main": [
+        [
+          {
+            "node": "Save to Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Feedback Webhook": {
+      "main": [
+        [
+          {
+            "node": "Process Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Feedback": {
+      "main": [
+        [
+          {
+            "node": "Save Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2025-01-20T10:00:00.000Z",
+  "versionId": "1"
+}

@@ -1,0 +1,113 @@
+{
+  "name": "n8n-ai-info-bulter",
+  "version": "1.0.0",
+  "description": "基于n8n的AI信息聚合与个人发展工作流系统",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "build": "npm run build:web",
+    "build:web": "cd web && npm run build",
+    "install:all": "npm install && cd web && npm install",
+    "docker:build": "docker-compose build",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f",
+    "deploy": "bash scripts/deploy.sh",
+    "backup": "bash scripts/backup.sh",
+    "update": "bash scripts/update.sh",
+    "test": "jest",
+    "lint": "eslint . --ext .js,.ts",
+    "lint:fix": "eslint . --ext .js,.ts --fix",
+    "format": "prettier --write .",
+    "check": "npm run lint && npm run test"
+  },
+  "keywords": [
+    "n8n",
+    "ai",
+    "workflow",
+    "automation",
+    "information-aggregation",
+    "machine-learning",
+    "artificial-intelligence",
+    "daily-brief",
+    "todo",
+    "personal-development"
+  ],
+  "author": {
+    "name": "Jianan Huang",
+    "email": "JiananH99@Gmail.com",
+    "url": "https://github.com/Jianan-Huang0609"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Jianan-Huang0609/n8n_AI-Info-Bulter.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Jianan-Huang0609/n8n_AI-Info-Bulter/issues"
+  },
+  "homepage": "https://github.com/Jianan-Huang0609/n8n_AI-Info-Bulter#readme",
+  "engines": {
+    "node": ">=16.0.0",
+    "npm": ">=8.0.0"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "helmet": "^7.0.0",
+    "morgan": "^1.10.0",
+    "dotenv": "^16.3.1",
+    "axios": "^1.5.0",
+    "node-cron": "^3.0.2",
+    "winston": "^3.10.0",
+    "joi": "^17.9.2",
+    "compression": "^1.7.4",
+    "rate-limiter-flexible": "^3.0.8"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1",
+    "jest": "^29.6.2",
+    "supertest": "^6.3.3",
+    "eslint": "^8.47.0",
+    "eslint-config-prettier": "^9.0.0",
+    "eslint-plugin-prettier": "^5.0.0",
+    "prettier": "^3.0.2",
+    "@types/node": "^20.5.0",
+    "typescript": "^5.1.6"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "collectCoverage": true,
+    "coverageDirectory": "coverage",
+    "coverageReporters": ["text", "lcov", "html"],
+    "testMatch": ["**/__tests__/**/*.js", "**/?(*.)+(spec|test).js"]
+  },
+  "eslintConfig": {
+    "extends": ["prettier"],
+    "plugins": ["prettier"],
+    "rules": {
+      "prettier/prettier": "error",
+      "no-console": "warn",
+      "no-unused-vars": "error"
+    },
+    "env": {
+      "node": true,
+      "es2021": true,
+      "jest": true
+    }
+  },
+  "prettier": {
+    "semi": true,
+    "trailingComma": "es5",
+    "singleQuote": true,
+    "printWidth": 80,
+    "tabWidth": 2
+  },
+  "nodemonConfig": {
+    "watch": ["src", "index.js"],
+    "ext": "js,json",
+    "ignore": ["node_modules", "coverage", "logs"],
+    "exec": "node index.js"
+  }
+}
