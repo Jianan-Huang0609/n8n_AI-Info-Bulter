@@ -1,0 +1,91 @@
+name: 更新依赖
+
+on:
+  schedule:
+    # 每周一早上8点检查依赖更新
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+jobs:
+  update-dependencies:
+    name: 更新依赖包
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v4
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+        
+    - name: 设置Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        
+    - name: 设置Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+        
+    - name: 更新Node.js依赖
+      run: |
+        npm update
+        npm audit fix --force
+        
+    - name: 更新Python依赖
+      run: |
+        pip install --upgrade pip
+        pip install -r requirements.txt --upgrade
+        pip freeze > requirements.txt
+        
+    - name: 检查是否有更新
+      id: check-updates
+      run: |
+        if git diff --quiet; then
+          echo "has_updates=false" >> $GITHUB_OUTPUT
+        else
+          echo "has_updates=true" >> $GITHUB_OUTPUT
+        fi
+        
+    - name: 提交更新
+      if: steps.check-updates.outputs.has_updates == 'true'
+      run: |
+        git config --local user.email "action@github.com"
+        git config --local user.name "GitHub Action"
+        git add .
+        git commit -m "chore: 自动更新依赖包
+        
+        - 更新Node.js依赖包
+        - 更新Python依赖包
+        - 修复安全漏洞"
+        git push
+        
+    - name: 创建Pull Request
+      if: steps.check-updates.outputs.has_updates == 'true'
+      uses: peter-evans/create-pull-request@v5
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+        commit-message: "chore: 自动更新依赖包"
+        title: "🔄 自动更新依赖包"
+        body: |
+          ## 📦 依赖包更新
+          
+          此PR包含以下更新：
+          
+          ### Node.js依赖
+          - 更新所有可更新的npm包
+          - 修复安全漏洞
+          
+          ### Python依赖
+          - 更新所有可更新的pip包
+          - 更新requirements.txt文件
+          
+          ### 🔍 检查清单
+          - [ ] 测试通过
+          - [ ] 无破坏性变更
+          - [ ] 安全扫描通过
+          
+          ### 📝 说明
+          此PR由GitHub Actions自动创建，请仔细检查更新内容。
+        branch: auto-update-dependencies
+        delete-branch: true
